@@ -79,20 +79,38 @@ export function useFtthData() {
     // Customer / ONU nodes
     const custNodes = customers
       .filter(c => c.lat && c.lng)
-      .map(c => ({
-        id: c.id,
-        type: 'onu',
-        name: c.name,
-        lat: c.lat,
-        lng: c.lng,
-        address: c.address || '',
-        status: (c.serviceStatus || 'active').toLowerCase(),
-        odpId: c.odpId,
-        customerId: c.customerId,
-        capacity: null,
-        usedPorts: null,
-        utilization: null,
-      }))
+      .map(c => {
+        const isSuspended = (c.serviceStatus || '').toUpperCase() === 'SUSPENDED'
+        const isOffline = (c.connectionStatus || '').toUpperCase() === 'OFFLINE'
+        const isOnline = (c.connectionStatus || '').toUpperCase() === 'ONLINE'
+        
+        let custStatus = 'online'
+        if (isSuspended) custStatus = 'suspended'
+        else if (isOffline) custStatus = 'offline'
+        else if (isOnline) custStatus = 'online'
+
+        return {
+          id: c.id,
+          type: 'onu',
+          name: c.name,
+          lat: c.lat,
+          lng: c.lng,
+          address: c.address || '',
+          serviceStatus: c.serviceStatus,
+          connectionStatus: c.connectionStatus,
+          status: custStatus,
+          isOffline,
+          isSuspended,
+          isOnline,
+          odpId: c.odpId,
+          customerId: c.customerId,
+          phone: c.phone,
+          packageName: c.packageName,
+          capacity: null,
+          usedPorts: null,
+          utilization: null,
+        }
+      })
 
     return [...oltNodes, ...odpNodes, ...custNodes]
       .filter(n => n.lat && n.lng)
@@ -146,13 +164,21 @@ export function useFtthData() {
       // Customer children
       const custs = custByOdp[odp.id] || []
       custs.forEach(c => {
+        const isSuspended = (c.serviceStatus || '').toUpperCase() === 'SUSPENDED'
+        const isOffline = (c.connectionStatus || '').toUpperCase() === 'OFFLINE'
+        let custStatus = 'online'
+        if (isSuspended) custStatus = 'suspended'
+        else if (isOffline) custStatus = 'offline'
+
         children.push({
           id: c.id,
           type: 'onu',
           name: c.name,
           lat: c.lat,
           lng: c.lng,
-          status: (c.serviceStatus || 'active').toLowerCase(),
+          status: custStatus,
+          isOffline,
+          isSuspended,
           children: [],
         })
       })

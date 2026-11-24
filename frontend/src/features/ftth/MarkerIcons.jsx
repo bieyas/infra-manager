@@ -86,22 +86,31 @@ const ICON_PATHS = {
     <circle cx="${size/2+6}" cy="${size/2+5}" r="1.5" fill="white"/>
   `,
 
-  // ONU - Optical Network Unit (house shape with signal)
-  onu: (color, size) => `
+  // Pelanggan (ONU) - Lingkaran dengan icon User di tengah
+  onu: (color, size) => {
+    const r = size / 2 - 2
+    const cx = size / 2
+    const cy = size / 2
+    const headR = Math.round(size * 0.18 * 10) / 10
+    const headCy = Math.round((cy - size * 0.12) * 10) / 10
+    const bodyTop = Math.round((cy + size * 0.08) * 10) / 10
+    const bodyBottom = Math.round((cy + size * 0.36) * 10) / 10
+    const bodyWidth = Math.round((size * 0.32) * 10) / 10
+    return `
     <defs>
       <filter id="shadow-${size}" x="-50%" y="-50%" width="200%" height="200%">
-        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.3"/>
+        <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-opacity="0.35"/>
       </filter>
     </defs>
-    <!-- House shape -->
-    <polygon points="${size/2},3 ${size-4},${size/3} ${size-4},${size-3} 4,${size-3} 4,${size/3}" 
-      fill="${color}" stroke="white" stroke-width="1.5" filter="url(#shadow-${size})"/>
-    <!-- Window/WiFi symbol -->
-    <rect x="${size/2-5}" y="${size/2-2}" width="10" height="6" rx="1" fill="white"/>
-    <!-- Signal arc -->
-    <path d="M${size/2-4},${size/2-5} Q${size/2},${size/2-8} ${size/2+4},${size/2-5}" fill="none" stroke="white" stroke-width="1.5"/>
-    <line x1="${size/2}" y1="${size/2-6}" x2="${size/2}" y2="${size/2-4}" stroke="white" stroke-width="1.5"/>
-  `,
+    <!-- Lingkaran background dengan warna status -->
+    <circle cx="${cx}" cy="${cy}" r="${r}" 
+      fill="${color}" stroke="white" stroke-width="2" filter="url(#shadow-${size})"/>
+    <!-- Icon User: Kepala -->
+    <circle cx="${cx}" cy="${headCy}" r="${headR}" fill="white"/>
+    <!-- Icon User: Bahu / Badan -->
+    <path d="M ${cx - bodyWidth} ${bodyBottom} C ${cx - bodyWidth} ${bodyTop}, ${cx + bodyWidth} ${bodyTop}, ${cx + bodyWidth} ${bodyBottom} Z" fill="white"/>
+  `
+  },
 
   // HTB - Legacy (simple circle)
   htb: (color, size) => `
@@ -135,17 +144,35 @@ export function generateMarkerSvg(type, options = {}) {
     active = false,
     utilization = null,
     pulse = false,
+    status = null, // 'online' | 'offline' | 'suspended'
+    color: customColor = null,
   } = options
 
   const cfg = MARKER_CFG[type]
   if (!cfg) return ''
 
   const s = size || cfg.size
-  const color = utilization != null && utilization >= 90 
-    ? '#ef4444' // Red for high utilization
-    : utilization != null && utilization >= 70
-    ? '#f59e0b' // Amber for medium
-    : cfg.color
+
+  // Status-based color for ONU / customer
+  let color = cfg.color
+  if (customColor) {
+    color = customColor
+  } else if (type === 'onu') {
+    const st = (status || '').toLowerCase()
+    if (st === 'suspended') {
+      color = '#f59e0b' // Orange / Amber untuk Isolir
+    } else if (st === 'offline') {
+      color = '#ef4444' // Merah untuk Offline
+    } else if (st === 'online') {
+      color = '#10b981' // Hijau untuk Online
+    } else {
+      color = '#10b981' // Default hijau
+    }
+  } else if (utilization != null && utilization >= 90) {
+    color = '#ef4444' // Red for high utilization
+  } else if (utilization != null && utilization >= 70) {
+    color = '#f59e0b' // Amber for medium
+  }
 
   const iconGenerator = ICON_PATHS[type] || defaultIcon
   const iconSvg = iconGenerator(color, s)
@@ -162,16 +189,23 @@ export function generateMarkerSvg(type, options = {}) {
         stroke="white" stroke-width="1.5"/>`
     : ''
 
-  // Pulse animation for active/alert state
-  const pulseAnim = pulse
-    ? `<circle cx="${s/2}" cy="${s/2}" r="${s/2}" fill="none" stroke="${color}" stroke-width="1" opacity="0.5">
-        <animate attributeName="r" from="${s/2}" to="${s}" dur="1s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" from="0.5" to="0" dur="1s" repeatCount="indefinite"/>
+  // Pulse animation for offline customer or active alert
+  const shouldPulse = pulse || (type === 'onu' && (status || '').toLowerCase() === 'offline')
+  const pulseAnim = shouldPulse
+    ? `<circle cx="${s/2}" cy="${s/2}" r="${s/2 - 2}" fill="none" stroke="${color}" stroke-width="2.5" opacity="0.8">
+        <animate attributeName="r" from="${s/2 - 2}" to="${s * 1.5}" dur="1.3s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" from="0.9" to="0" dur="1.3s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-width" from="2.5" to="0.8" dur="1.3s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="${s/2}" cy="${s/2}" r="${s/2 - 2}" fill="none" stroke="${color}" stroke-width="2" opacity="0.6">
+        <animate attributeName="r" from="${s/2 - 2}" to="${s * 1.5}" begin="0.4s" dur="1.3s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" from="0.8" to="0" begin="0.4s" dur="1.3s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-width" from="2" to="0.5" begin="0.4s" dur="1.3s" repeatCount="indefinite"/>
       </circle>`
     : ''
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">
+    <svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" style="overflow: visible;">
       ${pulseAnim}
       ${iconSvg}
       ${activeRing}

@@ -8,7 +8,7 @@ export const MARKER_CFG = {
   
   // Access
   odp:       { color: '#8b5cf6', label: 'ODP', size: 26, shape: 'circle', category: 'access' },        // Violet
-  onu:       { color: '#10b981', label: 'ONU', size: 22, shape: 'house', category: 'access' },          // Emerald
+  onu:       { color: '#10b981', label: 'Pelanggan', size: 24, shape: 'circle', category: 'access' },          // Emerald
   htb:       { color: '#34d399', label: 'HTB', size: 22, shape: 'circle', category: 'access' },        // Legacy
 }
 
@@ -29,7 +29,7 @@ export const LAYER_TYPES = [
   
   // Access
   { id: 'odp',     label: 'ODP',     color: '#8b5cf6', category: 'access' },
-  { id: 'onu',     label: 'ONU',     color: '#10b981', category: 'access' },
+  { id: 'onu',     label: 'Pelanggan', color: '#10b981', category: 'access' },
   { id: 'htb',     label: 'HTB',     color: '#34d399', category: 'access' },
   
   // Connections

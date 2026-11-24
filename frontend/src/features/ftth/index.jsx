@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
-import { MapContainer, Marker, Popup, useMap } from 'react-leaflet'
+import { MapContainer, Marker, Popup, Tooltip, useMap } from 'react-leaflet'
 import TileLayerSwitcher from '../../components/map/TileLayerSwitcher'
 import { Layers, Network, X, RefreshCw, Loader2, Cable } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
@@ -99,6 +99,20 @@ export default function FtthMapPage() {
     if (!layers[n.type]) return false
     return true
   }), [nodes, layers])
+
+  const { clusteredNodes, unclusteredNodes } = useMemo(() => {
+    const clustered = []
+    const unclustered = []
+    visibleNodes.forEach(node => {
+      // Pelanggan offline dipisahkan dari cluster agar selalu terlihat saat offline
+      if (node.type === 'onu' && node.isOffline) {
+        unclustered.push(node)
+      } else {
+        clustered.push(node)
+      }
+    })
+    return { clusteredNodes: clustered, unclusteredNodes: unclustered }
+  }, [visibleNodes])
 
   const ancestorIds = useMemo(
     () => selected ? getAncestorIds(selected, nodes) : new Set(),
@@ -307,17 +321,12 @@ export default function FtthMapPage() {
             />
           )}
 
-          {/* Markers with clustering */}
-          <MarkerClusterGroup
-            chunkedLoading
-            maxClusterRadius={40}
-            disableClusteringAtZoom={16}
-            spiderfyOnMaxZoom
-            showCoverageOnHover={false}
-          >
-            {visibleNodes.map(node => {
+          {/* Reusable Marker Renderer */}
+          {(() => {
+            const renderNodeMarker = (node) => {
               const isNodeAncestor = ancestorIds.has(node.id)
-              
+              const isOffline = node.type === 'onu' && node.isOffline
+
               return (
                 <Marker
                   key={node.id}
@@ -328,36 +337,75 @@ export default function FtthMapPage() {
                   icon={makeSvgIcon(node.type, {
                     active: selected === node.id,
                     utilization: node.utilization,
+                    status: node.status,
+                    pulse: isOffline,
                   })}
                   opacity={selected && selected !== node.id && !isNodeAncestor ? 0.4 : 1}
-                  zIndexOffset={selected === node.id ? 100 : 0}
+                  zIndexOffset={isOffline ? 600 : (selected === node.id ? 100 : 0)}
                   eventHandlers={{ 
                     click: () => handleMarkerClick(node),
-                    popupclose: () => {
-                      // Clean up ref if needed
-                    }
                   }}
                 >
-                <Popup 
-                  minWidth={180}
-                  closeButton={false}
+                  {/* Hover Tooltip dengan nama pelanggan & status badge */}
+                  <Tooltip direction="top" offset={[0, -14]} opacity={0.95} className="map-customer-tooltip">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold">
+                      <span>{node.name}</span>
+                      {node.type === 'onu' && (
+                        <span className={clsx(
+                          "text-[10px] font-mono px-1.5 py-0.5 rounded font-bold uppercase",
+                          node.status === 'offline' ? "bg-rose-500/25 text-rose-300 border border-rose-500/40" :
+                          node.status === 'suspended' ? "bg-amber-500/25 text-amber-300 border border-amber-500/40" :
+                          "bg-emerald-500/25 text-emerald-300 border border-emerald-500/40"
+                        )}>
+                          {node.status === 'offline' ? 'OFFLINE' : node.status === 'suspended' ? 'ISOLIR' : 'ONLINE'}
+                        </span>
+                      )}
+                      {node.type === 'odp' && (
+                        <span className="text-[10px] font-mono px-1 bg-violet-500/20 text-violet-300 rounded">
+                          ODP
+                        </span>
+                      )}
+                    </div>
+                  </Tooltip>
+                  <Popup 
+                    minWidth={180}
+                    closeButton={false}
+                  >
+                    <MarkerPopup 
+                      node={node} 
+                      ftthNodes={ftthNodes}
+                      onEdit={() => handleEditClick(node)} 
+                      onDetail={() => setDetailNode(node)}
+                      onNavigate={(path) => navigate(path)}
+                      onDelete={() => handleDelete(node.id)}
+                      onClose={() => {
+                        const marker = markerRefs.current.get(node.id)
+                        if (marker) marker.closePopup()
+                      }}
+                    />
+                  </Popup>
+                </Marker>
+              )
+            }
+
+            return (
+              <>
+                {/* 1. Markers with clustering for OLT, ODP, and Online/Isolir customers */}
+                <MarkerClusterGroup
+                  chunkedLoading
+                  maxClusterRadius={40}
+                  disableClusteringAtZoom={16}
+                  spiderfyOnMaxZoom
+                  showCoverageOnHover={false}
                 >
-                  <MarkerPopup 
-                    node={node} 
-                    ftthNodes={ftthNodes}
-                    onEdit={() => handleEditClick(node)} 
-                    onDetail={() => setDetailNode(node)}
-                    onNavigate={(path) => navigate(path)}
-                    onDelete={() => handleDelete(node.id)}
-                    onClose={() => {
-                      const marker = markerRefs.current.get(node.id)
-                      if (marker) marker.closePopup()
-                    }}
-                  />
-                </Popup>
-              </Marker>
-            )})}
-          </MarkerClusterGroup>
+                  {clusteredNodes.map(renderNodeMarker)}
+                </MarkerClusterGroup>
+
+                {/* 2. Standalone markers: Pelanggan Offline TIDAK di-cluster agar selalu terlihat & berdenyut */}
+                {unclusteredNodes.map(renderNodeMarker)}
+              </>
+            )
+          })()}
         </MapContainer>
 
         {/* Legend - Bottom Left */}

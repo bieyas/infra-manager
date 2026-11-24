@@ -226,12 +226,28 @@ export async function assertPortAvailable({ odpId, odpPort, splitterPortId, excl
 // ── Helper: Extract Coordinates from Maps URL ─────────────────────────────────
 function extractCoordsFromUrl(urlStr) {
   if (!urlStr || typeof urlStr !== 'string') return null
-  let m = urlStr.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
+  const decoded = decodeURIComponent(urlStr).replace(/\+/g, ' ')
+
+  // 1. /search/-7.589703, 112.266809 or /place/-7.589703, 112.266809
+  let m = decoded.match(/\/(?:search|place)\/(-?\d+\.\d+)[\s,]+(\d+\.\d+)/i)
   if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) }
-  m = urlStr.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
+
+  // 2. !3d... !4d...
+  m = decoded.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
   if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) }
-  m = urlStr.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/)
+
+  // 3. @-7.5..., 112.2...
+  m = decoded.match(/@(-?\d+\.\d+)[\s,]+(\d+\.\d+)/)
   if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) }
+
+  // 4. Query params ?q= or ?query= or ?ll=
+  m = decoded.match(/[?&](?:q|query|ll)=(-?\d+\.\d+)[\s,]+(\d+\.\d+)/i)
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) }
+
+  // 5. Fallback: pair of coordinates in URL
+  m = decoded.match(/(-?\d{1,2}\.\d{4,})[\s,]+(\d{1,3}\.\d{4,})/)
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]) }
+
   return null
 }
 
@@ -254,7 +270,7 @@ router.get('/resolve-maps-url', async (req, res, next) => {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 8000)
     const resp = await fetch(rawUrl, {
-      method: 'HEAD',
+      method: 'GET',
       redirect: 'follow',
       signal: controller.signal,
       headers: {
@@ -1154,6 +1170,7 @@ router.patch('/:id', requireRole('ADMIN', 'TECHNICIAN'), async (req, res, next) 
       resolvedNewPortId = await autoResolveSplitterPort(targetOdpId, targetOdpPort, null)
     }
     const newSplitterPortId = resolvedNewPortId
+    const portChanged = oldSplitterPortId !== newSplitterPortId
 
     const data = {}
     if (customerId    !== undefined) data.customerId    = customerId

@@ -6,17 +6,22 @@ import { api } from './api'
 export function parseLocalCoordinates(input) {
   if (!input || typeof input !== 'string') return null
   const str = input.trim()
+  const decoded = decodeURIComponent(str).replace(/\+/g, ' ')
 
-  // 1. URL Google Maps lengkap (!3d-7.5... !4d112.2...)
-  let m = str.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
+  // 1. Google Maps /search/ or /place/ path
+  let m = decoded.match(/\/(?:search|place)\/(-?\d+\.\d+)[\s,]+(\d+\.\d+)/i)
+  if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), source: 'google_maps_search' }
+
+  // 2. URL Google Maps lengkap (!3d-7.5... !4d112.2...)
+  m = decoded.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
   if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), source: 'google_maps_url' }
 
-  // 2. URL Google Maps (@-7.5...,112.2...)
-  m = str.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
+  // 3. URL Google Maps (@-7.5...,112.2...)
+  m = decoded.match(/@(-?\d+\.\d+)[\s,]+(\d+\.\d+)/)
   if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), source: 'google_maps_at' }
 
-  // 3. Query string (?q=-7.5...,112.2...)
-  m = str.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),(-?\d+\.\d+)/)
+  // 4. Query string (?q=-7.5...,112.2...)
+  m = decoded.match(/[?&](?:q|query|ll)=(-?\d+\.\d+)[\s,]+(\d+\.\d+)/i)
   if (m) return { lat: parseFloat(m[1]), lng: parseFloat(m[2]), source: 'google_maps_query' }
 
   // 4. Format Indonesia koma: -7,5221852, 112,2300377 atau -7,5221852 112,2300377

@@ -24,13 +24,13 @@ L.Icon.Default.mergeOptions({
  * @returns {L.DivIcon} Leaflet divIcon instance
  */
 export function makeSvgIcon(type, options = {}) {
-  const { active = false, utilization = null, pulse = false } = options
+  const { active = false, utilization = null, pulse = false, status = null, color = null } = options
   const cfg = MARKER_CFG[type]
   
   if (!cfg) return new L.Icon.Default()
   
   const s = cfg.size
-  const svgString = generateMarkerSvg(type, { active, utilization, pulse })
+  const svgString = generateMarkerSvg(type, { active, utilization, pulse, status, color })
   
   return L.divIcon({
     className:   'custom-marker-icon',
