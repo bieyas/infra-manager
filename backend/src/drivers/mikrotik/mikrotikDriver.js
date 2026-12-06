@@ -32,7 +32,7 @@ export class MikrotikDriver extends BaseDriver {
 
   async connect() {
     const port    = this.device.mgmtPort || 8728
-    const timeout = 8000
+    const timeout = 8 // node-routeros expects timeout in seconds
 
     this._api = new RouterOSAPI({
       host:     this.device.ip,
@@ -77,7 +77,8 @@ export class MikrotikDriver extends BaseDriver {
 
   _connectionError(error, port) {
     const detail = error?.message || error?.toString?.() || 'unknown error'
-    return new Error(`RouterOS API connection failed to ${this.device.ip}:${port}: ${detail}`)
+    const errno = error?.errno !== undefined && error?.errno !== null ? ` (errno: ${error.errno})` : ''
+    return new Error(`RouterOS API connection failed to ${this.device.ip}:${port}: ${detail}${errno}`)
   }
 
   // ── Implementations ───────────────────────────────────────────────────────
