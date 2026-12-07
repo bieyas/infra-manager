@@ -3,6 +3,7 @@ import { createDriver } from '../drivers/registry.js'
 import { withDriver } from '../drivers/BaseDriver.js'
 
 const SYNC_COOLDOWN_MS = 5 * 60 * 1000
+const SYNC_TIMEOUT_MS = 60 * 1000
 const running = new Map()
 
 function normalizeCustomerComment(comment) {
@@ -98,16 +99,33 @@ export async function triggerCustomerSync({ force = false } = {}) {
 async function runCustomerSync(device) {
   const existingRun = running.get(device.id)
   if (existingRun) return existingRun
-  const currentRun = runCustomerSyncNow(device)
-  running.set(device.id, currentRun)
-  try {
-    return await currentRun
-  } finally {
+  const state = { timedOut: false }
+  let timer
+  const currentRun = Promise.race([
+    runCustomerSyncNow(device, state),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        state.timedOut = true
+        reject(new Error(`Customer sync timed out after ${SYNC_TIMEOUT_MS}ms`))
+      }, SYNC_TIMEOUT_MS)
+    }),
+  ]).catch(async error => {
+    if (state.timedOut) {
+      await prisma.device.update({
+        where: { id: device.id },
+        data: { customerSyncStatus: 'ERROR', customerSyncError: error.message.slice(0, 500) },
+      }).catch(() => {})
+    }
+    throw error
+  }).finally(() => {
+    clearTimeout(timer)
     if (running.get(device.id) === currentRun) running.delete(device.id)
-  }
+  })
+  running.set(device.id, currentRun)
+  return currentRun
 }
 
-async function runCustomerSyncNow(device) {
+async function runCustomerSyncNow(device, state = { timedOut: false }) {
   await prisma.device.update({ where: { id: device.id }, data: { customerSyncStatus: 'RUNNING', customerSyncError: null } })
   try {
     const fullDevice = await prisma.device.findUnique({ where: { id: device.id } })
@@ -116,6 +134,7 @@ async function runCustomerSyncNow(device) {
       sessions: await d.getPppoeSessions(),
       secrets: typeof d.getPppSecrets === 'function' ? await d.getPppSecrets() : [],
     }))
+    if (state.timedOut) return null
     const usernames = [...new Set(sessions.map(session => session.username).filter(Boolean))]
     const existing = usernames.length
       ? await prisma.customer.findMany({ where: { OR: usernames.map(username => ({ pppoeUsername: { equals: username, mode: 'insensitive' } })) } })

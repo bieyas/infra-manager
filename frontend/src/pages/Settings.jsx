@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import {
   Sun, Moon, Bell, Shield, Database, Clock, Save, MapPin, Image,
   Settings2, User, Key, LogOut, CheckCircle, Network, Copy, AlertTriangle,
+  RefreshCw, DownloadCloud, GitBranch, Terminal,
 } from 'lucide-react'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Button from '../components/ui/Button'
@@ -143,6 +144,66 @@ export default function Settings() {
       } catch {}
     }
   }, [])
+
+  const [systemUpdate, setSystemUpdate] = useState(null)
+  const [systemUpdateLoading, setSystemUpdateLoading] = useState(false)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [triggeringUpdate, setTriggeringUpdate] = useState(false)
+  const [confirmUpdate, setConfirmUpdate] = useState(false)
+
+  const loadSystemUpdate = useCallback(async (withFetch = false, silent = false) => {
+    if (user?.role !== 'ADMIN') return
+    if (withFetch) setCheckingUpdate(true)
+    else if (!silent) setSystemUpdateLoading(true)
+    try {
+      const data = await api.get(`/settings/system-update${withFetch ? '?fetch=1' : ''}`)
+      setSystemUpdate(prev => {
+        if (prev?.deployStatus?.state === 'running' && data?.deployStatus?.state === 'success') {
+          toast.success(data.deployStatus.step || 'Aplikasi production berhasil diperbarui')
+        } else if (prev?.deployStatus?.state === 'running' && data?.deployStatus?.state === 'error') {
+          toast.error(data.deployStatus.error || 'Pembaruan sistem gagal')
+        }
+        return data
+      })
+      if (withFetch && data?.fetchError) {
+        toast.error(`Gagal memeriksa remote: ${data.fetchError}`)
+      }
+    } catch (error) {
+      if (!silent) toast.error(error.message || 'Gagal memuat status pembaruan')
+    } finally {
+      setCheckingUpdate(false)
+      setSystemUpdateLoading(false)
+    }
+  }, [user?.role, toast])
+
+  useEffect(() => {
+    if (tab === 'system' && user?.role === 'ADMIN') {
+      loadSystemUpdate(false)
+    }
+  }, [tab, user?.role, loadSystemUpdate])
+
+  useEffect(() => {
+    if (tab !== 'system' || user?.role !== 'ADMIN') return
+    if (systemUpdate?.deployStatus?.state !== 'running') return
+    const timer = setInterval(() => {
+      loadSystemUpdate(false, true)
+    }, 2500)
+    return () => clearInterval(timer)
+  }, [tab, user?.role, systemUpdate?.deployStatus?.state, loadSystemUpdate])
+
+  const handleRunSystemUpdate = useCallback(async () => {
+    setTriggeringUpdate(true)
+    try {
+      const res = await api.post('/settings/system-update', {})
+      setConfirmUpdate(false)
+      setSystemUpdate(prev => prev ? { ...prev, canUpdate: false, deployStatus: res.deployStatus } : prev)
+      toast.success('Pembaruan production dimulai di background')
+    } catch (error) {
+      toast.error(error.message || 'Gagal memulai pembaruan production')
+    } finally {
+      setTriggeringUpdate(false)
+    }
+  }, [toast])
 
   useEffect(() => {
     if (user?.role !== 'ADMIN') return
@@ -623,6 +684,156 @@ export default function Settings() {
       {/* ── Tab: System ─────────────────────────────────────────────────── */}
       {tab === 'system' && (
         <div className="space-y-4">
+          {user?.role === 'ADMIN' && (
+            <Card>
+              <CardHeader className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <DownloadCloud size={14} className="accent-text" />
+                  <span className="text-sm font-semibold text-primary">Pembaruan Aplikasi (Production)</span>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={RefreshCw}
+                  loading={checkingUpdate}
+                  onClick={() => loadSystemUpdate(true)}
+                  disabled={systemUpdate?.deployStatus?.state === 'running'}
+                >
+                  Cek Pembaruan
+                </Button>
+              </CardHeader>
+              <CardBody className="space-y-3">
+                {systemUpdateLoading && !systemUpdate ? (
+                  <p className="text-xs text-muted">Memuat status versi server...</p>
+                ) : systemUpdate ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-2.5">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 text-xs font-medium text-primary">
+                          <GitBranch size={13} className="accent-text" />
+                          <span>Branch: <code className="font-mono">{systemUpdate.branch}</code></span>
+                          <span className="text-muted">•</span>
+                          <span>Commit: <code className="font-mono">{systemUpdate.currentCommit}</code></span>
+                        </div>
+                        {systemUpdate.currentMessage && (
+                          <p className="text-[11px] text-muted truncate max-w-xl">{systemUpdate.currentMessage}</p>
+                        )}
+                      </div>
+                      {systemUpdate.deployStatus?.state === 'running' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/15 text-sky-400">
+                          Sedang Update...
+                        </span>
+                      ) : systemUpdate.behindCount > 0 ? (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400">
+                          Tersedia {systemUpdate.behindCount} pembaruan
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-400">
+                          Versi terbaru
+                        </span>
+                      )}
+                    </div>
+
+                    {systemUpdate.dirty && (
+                      <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                        <AlertTriangle size={14} className="shrink-0" />
+                        <span>Working tree server memiliki perubahan lokal yang belum di-commit. Update otomatis dinonaktifkan demi keamanan.</span>
+                      </div>
+                    )}
+
+                    {systemUpdate.branch !== 'main' && (
+                      <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-2 text-xs text-muted">
+                        <AlertTriangle size={14} className="shrink-0 text-amber-400" />
+                        <span>Tombol update production hanya aktif saat server berada pada branch <code className="font-mono">main</code>.</span>
+                      </div>
+                    )}
+
+                    {systemUpdate.pendingCommits?.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-medium text-secondary">Commit baru di <code className="font-mono">origin/{systemUpdate.branch}</code>:</p>
+                        <ul className="rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] p-2.5 space-y-1 max-h-36 overflow-y-auto">
+                          {systemUpdate.pendingCommits.map((line, idx) => (
+                            <li key={idx} className="text-[11px] font-mono text-secondary">{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {systemUpdate.deployStatus && (
+                      <div className={clsx(
+                        'rounded-lg border px-3 py-2 text-xs space-y-1',
+                        systemUpdate.deployStatus.state === 'error'
+                          ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                          : systemUpdate.deployStatus.state === 'running'
+                            ? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
+                            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      )}>
+                        <div className="flex items-center justify-between gap-2 font-medium">
+                          <span>Status Deploy: {systemUpdate.deployStatus.step}</span>
+                          {systemUpdate.deployStatus.fromCommit && systemUpdate.deployStatus.toCommit && (
+                            <code className="font-mono text-[10px]">
+                              {systemUpdate.deployStatus.fromCommit} → {systemUpdate.deployStatus.toCommit}
+                            </code>
+                          )}
+                        </div>
+                        {systemUpdate.deployStatus.error && (
+                          <p className="text-[11px] opacity-90">{systemUpdate.deployStatus.error}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {systemUpdate.recentLog && (
+                      <details className="rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)]">
+                        <summary className="flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium text-secondary cursor-pointer select-none">
+                          <Terminal size={12} />
+                          Log Deploy Terakhir
+                        </summary>
+                        <pre className="px-3 pb-2.5 text-[10px] font-mono text-muted whitespace-pre-wrap max-h-44 overflow-y-auto">
+                          {systemUpdate.recentLog}
+                        </pre>
+                      </details>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {!confirmUpdate ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          icon={DownloadCloud}
+                          disabled={!systemUpdate.canUpdate || triggeringUpdate}
+                          loading={systemUpdate.deployStatus?.state === 'running'}
+                          onClick={() => setConfirmUpdate(true)}
+                        >
+                          {systemUpdate.deployStatus?.state === 'running' ? 'Sedang Memperbarui...' : 'Update Production'}
+                        </Button>
+                      ) : (
+                        <>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            icon={CheckCircle}
+                            loading={triggeringUpdate}
+                            onClick={handleRunSystemUpdate}
+                          >
+                            Ya, Jalankan Update Sekarang
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setConfirmUpdate(false)}
+                            disabled={triggeringUpdate}
+                          >
+                            Batal
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </>
+                ) : null}
+              </CardBody>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <Clock size={14} className="accent-text" />
