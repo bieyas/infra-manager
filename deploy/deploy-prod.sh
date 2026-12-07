@@ -127,8 +127,15 @@ if echo "$CHANGED_FILES" | grep -qE '^backend/'; then
   CURRENT_STEP="Restart infra-backend"
   write_status "running" "$CURRENT_STEP"
   pm2 restart infra-backend
-  sleep 2
-  curl -sf http://127.0.0.1:6000/api/health >/dev/null
+  healthy=0
+  for _ in $(seq 1 15); do
+    if curl -sf http://127.0.0.1:6000/api/health >/dev/null; then
+      healthy=1
+      break
+    fi
+    sleep 1
+  done
+  [[ "$healthy" == "1" ]]
 fi
 
 write_status "success" "Update selesai ($OLD_HEAD -> $NEW_HEAD)" "" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
