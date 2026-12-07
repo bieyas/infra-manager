@@ -41,24 +41,38 @@ export class MikrotikDriver extends BaseDriver {
       port,
       timeout,
     })
+    this._api.on('error', () => {})
 
     try {
-      await this._api.connect()
+      await this._withTimeout(this._api.connect(), (timeout + 2) * 1000, 'RouterOS API connect')
       this.connected = true
     } catch (error) {
+      try { await this._withTimeout(this._api.close(), 2000, 'RouterOS API close') } catch (_) {}
+      this._api = null
+      this.connected = false
       throw this._connectionError(error, port)
     }
   }
 
   async disconnect() {
     if (this._api) {
-      try { await this._api.close() } catch (_) {}
+      try { await this._withTimeout(this._api.close(), 3000, 'RouterOS API close') } catch (_) {}
       this._api = null
     }
     this.connected = false
   }
 
   // ── Low-level helper ───────────────────────────────────────────────────────
+
+  _withTimeout(promise, ms, label) {
+    let timer
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+      }),
+    ]).finally(() => clearTimeout(timer))
+  }
 
   /** Run a RouterOS API command, return array of response objects. */
   async _cmd(path, params = {}) {
@@ -72,7 +86,7 @@ export class MikrotikDriver extends BaseDriver {
           ? `${key}=${value}`
           : `=${key}=${value}`
       )
-    return this._api.write(path, paramArr)
+    return this._withTimeout(this._api.write(path, paramArr), 15000, `RouterOS API ${path}`)
   }
 
   _connectionError(error, port) {
