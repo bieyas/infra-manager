@@ -105,7 +105,7 @@ fi
 if echo "$CHANGED_FILES" | grep -qE '^frontend/package(-lock)?\.json$'; then
   CURRENT_STEP="Install dependensi frontend"
   write_status "running" "$CURRENT_STEP"
-  (cd "$APP_DIR/frontend" && npm ci)
+  (cd "$APP_DIR/frontend" && npm ci --legacy-peer-deps)
 fi
 
 if echo "$CHANGED_FILES" | grep -qE '^frontend/'; then
