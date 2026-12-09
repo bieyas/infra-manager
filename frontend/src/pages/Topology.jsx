@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import {
   Server, Shield, Wifi, Router as RouterIcon, Cpu, HardDrive, Box,
   ChevronDown, ChevronUp, Link2, RefreshCw, Plus, Trash2, Search,
-  ExternalLink, Activity, Unlink, X, AlertTriangle,
+  ExternalLink, Activity, Unlink, X, GitFork, ListTree,
 } from 'lucide-react'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import StatusDot from '../components/ui/StatusDot'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
+import TopologyGraph from '../features/topology/TopologyGraph'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -178,6 +179,7 @@ export default function Topology() {
   const [selectedId, setSelectedId] = useState(null)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('ALL')
+  const [viewMode, setViewMode] = useState('graph')
   const [probingId, setProbingId] = useState(null)
 
   // Add link modal state
@@ -448,16 +450,53 @@ export default function Topology() {
         {/* Topology Tree & Unlinked Devices */}
         <div className="lg:col-span-2 space-y-4">
           <Card>
-            <CardHeader className="flex items-center justify-between">
+            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-primary">Hierarki Topologi Perangkat</span>
+                <span className="text-sm font-semibold text-primary">
+                  {viewMode === 'graph' ? 'Diagram Topologi Interaktif' : 'Hierarki Topologi Perangkat'}
+                </span>
                 <Badge variant="online">Live DB</Badge>
               </div>
-              <span className="text-[11px] text-muted">Klik perangkat untuk detail</span>
+              <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('graph')}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors',
+                    viewMode === 'graph'
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'text-secondary hover:text-primary'
+                  )}
+                >
+                  <GitFork size={12} />
+                  Graph
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('tree')}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors',
+                    viewMode === 'tree'
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'text-secondary hover:text-primary'
+                  )}
+                >
+                  <ListTree size={12} />
+                  Tree
+                </button>
+              </div>
             </CardHeader>
             <CardBody className="overflow-x-auto">
               {loading ? (
                 <p className="text-xs text-muted py-4">Memuat topologi perangkat...</p>
+              ) : viewMode === 'graph' ? (
+                <TopologyGraph
+                  devices={filteredDevices}
+                  links={visibleLinks}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  linkHealthStatus={linkHealthStatus}
+                />
               ) : rootDevices.length === 0 ? (
                 <div className="py-6 text-center space-y-2">
                   <p className="text-xs text-muted">
