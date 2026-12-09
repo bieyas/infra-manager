@@ -34,7 +34,7 @@ router.get('/', async (_req, res, next) => {
             select: {
               odps: true,
               sourcedCustomers: true,
-              alerts: { where: { resolved: false } },
+              alerts: { where: { acked: false } },
             },
           },
         },
