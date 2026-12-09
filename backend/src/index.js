@@ -25,6 +25,7 @@ import dashboardRouter  from './routes/dashboard.js'
 import settingsRouter   from './routes/settings.js'
 import helpdeskRouter   from './routes/helpdesk.js'
 import accelPppRouter  from './routes/accel-ppp.js'
+import topologyRouter  from './routes/topology.js'
 import { startTrafficCollector } from './lib/trafficCollector.js'
 import { initializeRemoteNatProxy } from './lib/remoteProxyNatV2.js'
 
@@ -82,6 +83,7 @@ app.use('/api/dashboard',     dashboardRouter)
 app.use('/api/settings',      settingsRouter)
 app.use('/api/helpdesk',      helpdeskRouter)
 app.use('/api/accel-ppp',     accelPppRouter)
+app.use('/api/topology',      topologyRouter)
 
 // ── Health check ─────────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', ts: new Date() }))
